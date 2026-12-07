@@ -6,7 +6,7 @@ import { getTransaksiExport, parseFilter, EXPORT_LIMIT, type TransaksiRow } from
 import { getStatusRingkasMap, statusRingkas } from "@/lib/queries/lookup";
 import { STATUS_GROUP_LABEL } from "@/lib/status-paket";
 import { formatDate, formatNumber } from "@/lib/format";
-import { todayJakarta } from "@/lib/sql";
+import { spFromUrl, todayJakarta } from "@/lib/sql";
 
 type Row = TransaksiRow & { status_ringkas: string | null };
 
@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
   }
 
   const sp = request.nextUrl.searchParams;
-  const f = parseFilter(Object.fromEntries(sp.entries()));
+  const f = parseFilter(spFromUrl(sp));
   const picked = pickColumns(TRANSAKSI_COLUMNS, sp.getAll("kolom"));
 
   const [{ rows, truncated }, statusMap] = await Promise.all([getTransaksiExport(f), getStatusRingkasMap()]);
@@ -74,13 +74,13 @@ export async function GET(request: NextRequest) {
       : "Periode tanggal proses: semua";
   const filters = [
     f.q && `cari "${f.q}"`,
-    f.kcs && `kelompok CS ${f.kcs}`,
-    f.kadv && `kelompok ADV ${f.kadv}`,
-    f.cs && `CS ${f.cs}`,
-    f.adv && `ADV ${f.adv}`,
-    f.channel && `channel ${f.channel}`,
-    f.produk && `produk ${f.produk}`,
-    f.status && `status ${STATUS_GROUP_LABEL[f.status].toLowerCase()}`,
+    f.kcs.length && `kelompok CS ${f.kcs.join(" atau ")}`,
+    f.kadv.length && `kelompok ADV ${f.kadv.join(" atau ")}`,
+    f.cs.length && `CS ${f.cs.join(" atau ")}`,
+    f.adv.length && `ADV ${f.adv.join(" atau ")}`,
+    f.channel.length && `channel ${f.channel.join(" atau ")}`,
+    f.produk.length && `produk ${f.produk.join(" atau ")}`,
+    f.status.length && `status ${f.status.map((s) => STATUS_GROUP_LABEL[s].toLowerCase()).join(" atau ")}`,
     f.bayar && (f.bayar === "lunas" ? "sudah terbayar" : "belum terbayar"),
   ].filter(Boolean);
 

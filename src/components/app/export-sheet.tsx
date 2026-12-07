@@ -25,7 +25,8 @@ export function ExportSheet({
   summary,
 }: {
   action: string;
-  params: Record<string, string>;
+  /** Filter aktif; nilai array = filter pilihan ganda (dikirim sebagai kunci berulang). */
+  params: Record<string, string | string[]>;
   columns: ColumnOption[];
   /** Keterangan data yang akan diunduh, mis. "1.240 transaksi" */
   summary?: string;
@@ -57,9 +58,9 @@ export function ExportSheet({
         </SheetHeader>
 
         <form ref={formRef} method="get" action={action} className="flex min-h-0 flex-1 flex-col">
-          {Object.entries(params).map(([k, v]) => (
-            <input key={k} type="hidden" name={k} value={v} />
-          ))}
+          {Object.entries(params).flatMap(([k, v]) =>
+            (Array.isArray(v) ? v : [v]).map((val, i) => <input key={`${k}-${i}`} type="hidden" name={k} value={val} />),
+          )}
 
           <div className="flex items-center gap-2 px-4">
             <Button type="button" size="sm" variant="secondary" onClick={() => setChecked(new Set(columns.map((c) => c.key)))}>

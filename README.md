@@ -103,6 +103,12 @@ Semua akun bisa mengganti username & password sendiri lewat menu akun (kiri bawa
 - **Customer**: daftar memuat semua customer (diurutkan dari order terakhir), bukan hanya yang order
   hari ini. "Order terakhir" & "Total belanja" dihitung dari data transaksi; jumlah order = transaksi
   dengan nomor HP yang sama.
+- **Filter List Transaksi** — Kelompok CS, CS, Kelompok ADV, ADV, Channel, Produk, dan Status paket
+  bisa dipilih lebih dari satu seperti di PHP (`?cs=A&cs=B`). Dalam satu filter digabung dengan *atau*,
+  antar filter dengan *dan*. Bedanya: PHP mengunci filter lain begitu satu jenis dipilih (mis. memilih
+  ADV/CS menonaktifkan produk, channel & status); di sini semua filter bisa dikombinasikan. Status
+  paket memakai 4 kelompok (Selesai, Dalam proses, Retur / batal, Belum ada tracking), bukan daftar
+  status mentah per ekspedisi.
 - **Excel** berupa file `.xlsx` asli (PHP mengirim tabel HTML berakhiran `.xls`).
 - **Impor Google Sheets** ada langkah *Cek data* (pratinjau jumlah baru/diperbarui) sebelum disimpan,
   dan semua perubahan disimpan dalam satu transaksi database (gagal → tidak ada yang tersimpan).

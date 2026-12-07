@@ -6,6 +6,7 @@ import { requireMenu } from "@/lib/dal";
 import {
   filterToParams,
   getTransaksi,
+  hasAdvancedFilter,
   hasFilter,
   parseFilter,
   produkList,
@@ -16,8 +17,10 @@ import { getStatusRingkasMap, getTransaksiOptions, statusRingkas } from "@/lib/q
 import { STATUS_GROUP_LABEL, type StatusGroup } from "@/lib/status-paket";
 import { TRANSAKSI_COLUMNS } from "@/lib/export-columns";
 import { formatDate, formatNumber, formatRupiah, formatRupiahCompact } from "@/lib/format";
+import { spFromUrl } from "@/lib/sql";
 import { PageHeader } from "@/components/app/page-header";
 import { NativeSelect } from "@/components/app/native-select";
+import { MultiSelect } from "@/components/app/multi-select";
 import { TableSkeleton } from "@/components/app/page-skeleton";
 import { PaymentBadge, StatusBadge } from "@/components/app/status-badge";
 import { Pagination } from "@/components/app/pagination";
@@ -57,18 +60,10 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Options({ values, all }: { values: string[]; all: string }) {
-  return (
-    <>
-      <option value="">{all}</option>
-      {values.map((v) => (
-        <option key={v} value={v}>
-          {v}
-        </option>
-      ))}
-    </>
-  );
-}
+const STATUS_OPTIONS = (Object.keys(STATUS_GROUP_LABEL) as StatusGroup[]).map((k) => ({
+  value: k,
+  label: STATUS_GROUP_LABEL[k],
+}));
 
 async function TransaksiContent({ searchParams }: { searchParams: PageProps<"/transaksi">["searchParams"] }) {
   await requireMenu("/transaksi");
@@ -81,11 +76,11 @@ async function TransaksiContent({ searchParams }: { searchParams: PageProps<"/tr
     getStatusRingkasMap(),
   ]);
   const filtered = hasFilter(f);
-  const advancedOpen = !!(f.cs || f.adv || f.kcs || f.kadv || f.channel || f.produk);
+  const advancedOpen = hasAdvancedFilter(f);
   const from = data.total === 0 ? 0 : (f.page - 1) * PAGE_SIZE + 1;
   const to = Math.min(f.page * PAGE_SIZE, data.total);
   const base = listHref(f);
-  const exportParams = Object.fromEntries(filterToParams(f).entries());
+  const exportParams = spFromUrl(filterToParams(f));
   const pb = data.pembanding;
   const pbLabel = pb ? `${formatDate(pb.dari)} – ${formatDate(pb.sampai)}` : "";
 
@@ -113,14 +108,7 @@ async function TransaksiContent({ searchParams }: { searchParams: PageProps<"/tr
             <Input type="date" name="sampai" defaultValue={f.sampai} className="h-9" />
           </Field>
           <Field label="Status paket">
-            <NativeSelect name="status" defaultValue={f.status ?? ""}>
-              <option value="">Semua</option>
-              {(Object.keys(STATUS_GROUP_LABEL) as StatusGroup[]).map((k) => (
-                <option key={k} value={k}>
-                  {STATUS_GROUP_LABEL[k]}
-                </option>
-              ))}
-            </NativeSelect>
+            <MultiSelect name="status" options={STATUS_OPTIONS} defaultValue={f.status} allLabel="Semua" />
           </Field>
           <Field label="Pembayaran">
             <NativeSelect name="bayar" defaultValue={f.bayar ?? ""}>
@@ -139,34 +127,22 @@ async function TransaksiContent({ searchParams }: { searchParams: PageProps<"/tr
           </summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <Field label="Kelompok CS">
-              <NativeSelect name="kcs" defaultValue={f.kcs ?? ""}>
-                <Options values={options.kelompokCs} all="Semua kelompok" />
-              </NativeSelect>
+              <MultiSelect name="kcs" options={options.kelompokCs} defaultValue={f.kcs} allLabel="Semua kelompok" searchPlaceholder="Cari kelompok CS…" />
             </Field>
             <Field label="CS (nama di sheet)">
-              <NativeSelect name="cs" defaultValue={f.cs ?? ""}>
-                <Options values={options.cs} all="Semua CS" />
-              </NativeSelect>
+              <MultiSelect name="cs" options={options.cs} defaultValue={f.cs} allLabel="Semua CS" searchPlaceholder="Cari nama CS…" />
             </Field>
             <Field label="Kelompok ADV">
-              <NativeSelect name="kadv" defaultValue={f.kadv ?? ""}>
-                <Options values={options.kelompokAdv} all="Semua kelompok" />
-              </NativeSelect>
+              <MultiSelect name="kadv" options={options.kelompokAdv} defaultValue={f.kadv} allLabel="Semua kelompok" searchPlaceholder="Cari kelompok ADV…" />
             </Field>
             <Field label="ADV (nama di sheet)">
-              <NativeSelect name="adv" defaultValue={f.adv ?? ""}>
-                <Options values={options.adv} all="Semua ADV" />
-              </NativeSelect>
+              <MultiSelect name="adv" options={options.adv} defaultValue={f.adv} allLabel="Semua ADV" searchPlaceholder="Cari nama ADV…" />
             </Field>
             <Field label="Channel">
-              <NativeSelect name="channel" defaultValue={f.channel ?? ""}>
-                <Options values={options.channel} all="Semua channel" />
-              </NativeSelect>
+              <MultiSelect name="channel" options={options.channel} defaultValue={f.channel} allLabel="Semua channel" />
             </Field>
             <Field label="Produk">
-              <NativeSelect name="produk" defaultValue={f.produk ?? ""}>
-                <Options values={options.produk} all="Semua produk" />
-              </NativeSelect>
+              <MultiSelect name="produk" options={options.produk} defaultValue={f.produk} allLabel="Semua produk" searchPlaceholder="Cari produk…" />
             </Field>
           </div>
         </details>

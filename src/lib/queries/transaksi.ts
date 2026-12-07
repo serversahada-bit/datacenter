@@ -2,7 +2,7 @@ import "server-only";
 import type { RowDataPacket } from "mysql2";
 import { db, query } from "@/lib/db";
 import { statusGroupSql, type StatusGroup } from "@/lib/status-paket";
-import { aktif, likeParam, num, omsetSql, spDate, spPage, spStr } from "@/lib/sql";
+import { aktif, likeParam, num, omsetSql, spDate, spList, spPage, spStr } from "@/lib/sql";
 
 export const PAGE_SIZE = 25;
 /** Batas baris untuk download Excel, supaya server tidak kehabisan memori. */
@@ -10,67 +10,68 @@ export const EXPORT_LIMIT = 60000;
 
 export type Pembayaran = "lunas" | "belum";
 
+/**
+ * Filter List Transaksi. Tim, channel, produk, dan status bisa dipilih lebih dari satu
+ * (seperti aplikasi PHP): dalam satu filter digabung dengan OR, antar filter dengan AND.
+ * Array kosong = tidak difilter.
+ */
 export type TransaksiFilter = {
   q?: string;
-  cs?: string;
-  adv?: string;
-  kcs?: string;
-  kadv?: string;
-  channel?: string;
-  produk?: string;
+  cs: string[];
+  adv: string[];
+  kcs: string[];
+  kadv: string[];
+  channel: string[];
+  produk: string[];
   dari?: string;
   sampai?: string;
-  status?: StatusGroup;
+  status: StatusGroup[];
   bayar?: Pembayaran;
   page: number;
 };
 
 const STATUS_VALUES: StatusGroup[] = ["selesai", "proses", "retur", "kosong"];
-export const FILTER_KEYS = [
-  "q",
-  "cs",
-  "adv",
-  "kcs",
-  "kadv",
-  "channel",
-  "produk",
-  "dari",
-  "sampai",
-  "status",
-  "bayar",
-] as const;
+const LIST_KEYS = ["cs", "adv", "kcs", "kadv", "channel", "produk", "status"] as const;
+const SINGLE_KEYS = ["q", "dari", "sampai", "bayar"] as const;
+type ListKey = (typeof LIST_KEYS)[number];
 
-/** Baca & bersihkan filter dari query string URL. */
+/** Baca & bersihkan filter dari query string URL (kunci berulang, mis. `?cs=A&cs=B`). */
 export function parseFilter(sp: Record<string, string | string[] | undefined>): TransaksiFilter {
-  const status = spStr(sp, "status") as StatusGroup | undefined;
   const bayar = spStr(sp, "bayar") as Pembayaran | undefined;
   return {
     q: spStr(sp, "q"),
-    cs: spStr(sp, "cs"),
-    adv: spStr(sp, "adv"),
-    kcs: spStr(sp, "kcs"),
-    kadv: spStr(sp, "kadv"),
-    channel: spStr(sp, "channel"),
-    produk: spStr(sp, "produk"),
+    cs: spList(sp, "cs"),
+    adv: spList(sp, "adv"),
+    kcs: spList(sp, "kcs"),
+    kadv: spList(sp, "kadv"),
+    channel: spList(sp, "channel"),
+    produk: spList(sp, "produk"),
     dari: spDate(sp, "dari"),
     sampai: spDate(sp, "sampai"),
-    status: status && STATUS_VALUES.includes(status) ? status : undefined,
+    status: spList(sp, "status").filter((s): s is StatusGroup => STATUS_VALUES.includes(s as StatusGroup)),
     bayar: bayar === "lunas" || bayar === "belum" ? bayar : undefined,
     page: spPage(sp),
   };
 }
 
 export function hasFilter(f: TransaksiFilter) {
-  return FILTER_KEYS.some((k) => f[k] !== undefined);
+  return SINGLE_KEYS.some((k) => f[k] !== undefined) || LIST_KEYS.some((k) => f[k].length > 0);
+}
+
+/** Ada filter tim/channel/produk yang aktif (untuk membuka panel filter lanjutan). */
+export function hasAdvancedFilter(f: TransaksiFilter) {
+  return LIST_KEYS.some((k: ListKey) => k !== "status" && f[k].length > 0);
 }
 
 /** Query string dari filter (tanpa halaman). */
 export function filterToParams(f: TransaksiFilter) {
   const p = new URLSearchParams();
-  for (const k of FILTER_KEYS) {
+  for (const k of ["q", "dari", "sampai"] as const) {
     const v = f[k];
-    if (v) p.set(k, String(v));
+    if (v) p.set(k, v);
   }
+  for (const k of LIST_KEYS) for (const v of f[k]) p.append(k, v);
+  if (f.bayar) p.set("bayar", f.bayar);
   return p;
 }
 
@@ -85,34 +86,38 @@ function buildWhere(f: TransaksiFilter, range?: { dari?: string; sampai?: string
     where.push("(dt.kode_booking LIKE ? OR dt.resi LIKE ? OR dt.first_name LIKE ? OR dt.contack LIKE ?)");
     params.push(like, like, like, like);
   }
-  if (f.cs) {
-    where.push("dt.cs = ?");
+  // Array sebagai parameter `IN (?)` dijabarkan mysql2 menjadi daftar nilai yang di-escape.
+  if (f.cs.length) {
+    where.push("dt.cs IN (?)");
     params.push(f.cs);
   }
-  if (f.adv) {
-    where.push("dt.adv = ?");
+  if (f.adv.length) {
+    where.push("dt.adv IN (?)");
     params.push(f.adv);
   }
-  if (f.kcs) {
-    where.push("dt.cs IN (SELECT nama_cs FROM data_cs WHERE jenis_kelompok_cs = ?)");
+  if (f.kcs.length) {
+    where.push("dt.cs IN (SELECT nama_cs FROM data_cs WHERE jenis_kelompok_cs IN (?))");
     params.push(f.kcs);
   }
-  if (f.kadv) {
-    where.push("dt.adv IN (SELECT nama_adv FROM data_adv WHERE jenis_kelompok_adv = ?)");
+  if (f.kadv.length) {
+    where.push("dt.adv IN (SELECT nama_adv FROM data_adv WHERE jenis_kelompok_adv IN (?))");
     params.push(f.kadv);
   }
-  if (f.channel) {
+  if (f.channel.length) {
     // Channel → kelompok ADV (data_channel) → nama ADV (data_adv), sama seperti aplikasi PHP.
     where.push(
       `dt.adv IN (SELECT a.nama_adv FROM data_adv a
                     JOIN data_channel ch ON ch.kelompok_adv = a.jenis_kelompok_adv
-                   WHERE ch.kelompok_channel = ?)`,
+                   WHERE ch.kelompok_channel IN (?))`,
     );
     params.push(f.channel);
   }
-  if (f.produk) {
-    where.push("? IN (dt.barang_1, dt.barang_2, dt.barang_3, dt.barang_4, dt.barang_5)");
-    params.push(f.produk);
+  if (f.produk.length) {
+    // Transaksi cocok bila salah satu dari barang_1 … barang_5 termasuk produk yang dipilih.
+    where.push(
+      "(dt.barang_1 IN (?) OR dt.barang_2 IN (?) OR dt.barang_3 IN (?) OR dt.barang_4 IN (?) OR dt.barang_5 IN (?))",
+    );
+    params.push(f.produk, f.produk, f.produk, f.produk, f.produk);
   }
   if (dari) {
     where.push("dt.tanggal_proses >= ?");
@@ -122,10 +127,10 @@ function buildWhere(f: TransaksiFilter, range?: { dari?: string; sampai?: string
     where.push("dt.tanggal_proses <= ?");
     params.push(sampai);
   }
-  if (f.status) {
-    const s = statusGroupSql(f.status);
-    where.push(s.sql);
-    params.push(...s.params);
+  if (f.status.length) {
+    const parts = f.status.map(statusGroupSql);
+    where.push("(" + parts.map((s) => `(${s.sql})`).join(" OR ") + ")");
+    for (const s of parts) params.push(...s.params);
   }
   if (f.bayar === "lunas") where.push("n.id_tracking IS NOT NULL");
   if (f.bayar === "belum") where.push("n.id_tracking IS NULL");
@@ -133,7 +138,7 @@ function buildWhere(f: TransaksiFilter, range?: { dari?: string; sampai?: string
   return {
     sql: "WHERE " + where.join(" AND "),
     params,
-    needsTracking: !!f.status,
+    needsTracking: f.status.length > 0,
     needsNinja: !!f.bayar,
   };
 }

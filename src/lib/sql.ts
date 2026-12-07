@@ -41,6 +41,32 @@ export function spStr(sp: Record<string, string | string[] | undefined>, key: st
   return s ? s.slice(0, max) : undefined;
 }
 
+/**
+ * Ambil banyak nilai dari searchParams (filter pilihan ganda, mis. `?cs=A&cs=B`).
+ * Nilai kosong dibuang, duplikat dihapus, jumlah & panjang dibatasi.
+ */
+export function spList(sp: Record<string, string | string[] | undefined>, key: string, max = 100, maxItems = 300) {
+  const v = sp[key];
+  const arr = Array.isArray(v) ? v : v === undefined ? [] : [v];
+  const out = new Set<string>();
+  for (const raw of arr) {
+    const s = raw.trim();
+    if (s) out.add(s.slice(0, max));
+    if (out.size >= maxItems) break;
+  }
+  return [...out];
+}
+
+/** URLSearchParams → objek seperti searchParams halaman (kunci berulang jadi array). */
+export function spFromUrl(params: URLSearchParams) {
+  const out: Record<string, string | string[]> = {};
+  for (const key of new Set(params.keys())) {
+    const all = params.getAll(key);
+    out[key] = all.length > 1 ? all : all[0];
+  }
+  return out;
+}
+
 export function spDate(sp: Record<string, string | string[] | undefined>, key: string) {
   const s = spStr(sp, key, 10);
   return s && DATE_RE.test(s) ? s : undefined;
