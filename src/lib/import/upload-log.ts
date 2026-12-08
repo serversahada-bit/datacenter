@@ -1,8 +1,8 @@
 import "server-only";
 import type { PoolConnection } from "mysql2/promise";
 
-/** Waktu sekarang (Asia/Jakarta) dalam format DATETIME MySQL. */
-export function nowJakarta() {
+/** Waktu sekarang (atau `at`) di Asia/Jakarta dalam format DATETIME MySQL. */
+export function nowJakarta(at: Date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
     year: "numeric",
@@ -12,7 +12,7 @@ export function nowJakarta() {
     minute: "2-digit",
     second: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(new Date());
+  }).formatToParts(at);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
   return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}:${get("second")}`;
 }

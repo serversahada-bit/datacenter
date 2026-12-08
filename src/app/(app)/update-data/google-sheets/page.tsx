@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { buttonVariants } from "@/components/ui/button";
 import { ExcelUploadCard, TransaksiSheetForm } from "../forms";
 import { ShareHint } from "../share-hint";
+import { AutoSyncSection } from "../auto-sync-section";
 
 export const metadata: Metadata = { title: "Google Sheets" };
 
@@ -41,6 +42,8 @@ async function GoogleSheetsContent() {
       />
 
       <div className="space-y-6">
+        <AutoSyncSection jenis="transaksi" />
+
         <Card>
           <CardHeader>
             <CardTitle>Transaksi dari Google Sheets</CardTitle>

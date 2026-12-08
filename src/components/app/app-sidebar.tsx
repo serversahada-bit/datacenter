@@ -113,9 +113,12 @@ export function AppSidebarSkeleton() {
 export function AppSidebar({
   menu,
   user,
+  alerts = [],
 }: {
   menu: MenuGroup[];
   user: { nama: string; role: string };
+  /** href menu yang perlu perhatian (mis. tarik otomatis terakhir gagal) → titik merah */
+  alerts?: string[];
 }) {
   const pathname = usePathname();
   const isActive = (href: string) =>
@@ -133,15 +136,26 @@ export function AppSidebar({
               <SidebarMenu>
                 {group.items.map((item) => {
                   const Icon = ICONS[item.icon];
+                  const alert = alerts.includes(item.href);
                   return (
                     <SidebarMenuItem key={item.key}>
                       <SidebarMenuButton
                         isActive={isActive(item.href)}
-                        tooltip={item.title}
+                        tooltip={alert ? `${item.title} — tarik otomatis gagal` : item.title}
                         render={<Link href={item.href} />}
+                        className="relative"
                       >
                         <Icon aria-hidden />
                         <span>{item.title}</span>
+                        {alert && (
+                          <>
+                            <span
+                              aria-hidden
+                              className="absolute top-1.5 left-5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
+                            />
+                            <span className="sr-only">(tarik otomatis terakhir gagal)</span>
+                          </>
+                        )}
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   );

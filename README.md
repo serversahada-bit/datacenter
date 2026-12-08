@@ -35,6 +35,35 @@ Salin `.env.example` menjadi `.env.local`, lalu isi:
 Spreadsheet yang mau diimpor harus dibagikan (Viewer) ke email service account tersebut —
 email-nya tampil di halaman Update Data.
 
+Opsional:
+
+| Variabel | Isi |
+|---|---|
+| `DB_SERVER_PUBLIC_KEY` | Isi `/var/lib/mysql/public_key.pem` dari container MySQL 8+/9 (boleh satu baris). Wajib di server Coolify: tanpa ini, setelah database restart login gagal dengan `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. Kosongkan untuk MariaDB lokal |
+| `SHEET_SYNC_SCHEDULER` | `on` / `off` — pemicu Tarik otomatis. Bawaan: nyala di mode produksi (`npm start`), mati di `npm run dev` |
+| `SHEET_SYNC_URL` | Alamat server ini untuk dipanggil pemicu (bawaan `http://127.0.0.1:$PORT`). Isi hanya bila pemicu mencatat "server tidak bisa dihubungi" |
+
+## Tarik otomatis Google Sheets
+
+Menu **Google Sheets** dan **Sheets Tracking** punya kartu *Tarik otomatis*: satu spreadsheet + tab
+yang dikunci, ditarik sendiri oleh server pada jam-jam (WIB) yang dipilih. Prosesnya sama persis
+dengan tombol Simpan manual (upsert lewat Unique Code / Tracking ID, jadi data tidak dobel).
+
+- **Hak**: hanya Super Admin (level 111, atau Operator berjabatan "Super Admin") yang bisa mengubah
+  pengaturan dan menekan *Tarik sekarang*. User lain yang punya menu itu hanya melihat statusnya.
+- **Cara kerja**: `src/instrumentation.ts` menyalakan pemeriksa tiap 5 menit yang memanggil
+  `POST /api/sheet-sync` (dilindungi kunci turunan `SESSION_SECRET`). Setiap jam terjadwal hanya
+  dijalankan sekali; bila server mati tepat di jam itu, tarikan dikejar selama masih di jam yang sama.
+- **Tidak dobel**: penanda `sedang_jalan` di tabel mencegah dua tarikan bersamaan (mis. saat redeploy
+  dua container sempat hidup). Penanda yang lebih dari 30 menit dianggap macet.
+- **Riwayat upload** hanya bertambah bila isi sheet berubah sejak tarikan terakhir (operator
+  "Otomatis"). *Tarik sekarang* selalu memproses penuh.
+- **Gagal** (mis. sheet tidak dibagikan, tab tidak ada): pesan tampil di kartu, dan menu di sidebar
+  diberi titik merah sampai tarikan berikutnya berhasil.
+- Pengaturan & status disimpan di tabel baru `sheet_auto_sync` — **jalankan `sql/sheet_auto_sync.sql`
+  sekali** di database sebelum dipakai. Tabel lama tidak diubah.
+- Butuh server Node yang terus menyala (`next start`, seperti di Coolify); tidak cocok untuk serverless.
+
 ## Struktur
 
 ```
@@ -46,6 +75,7 @@ src/
     excel.ts               pembuat file .xlsx (exceljs)
     google-sheets.ts       baca Google Sheets lewat REST API (service account, hanya baca)
     import/                impor data: sheet transaksi, sheet tracking, Excel ekspedisi
+    sheet-sync/            Tarik otomatis Google Sheets: jadwal, pemicu, kunci & status
     export-columns.ts      pilihan kolom download Excel (sama dengan aplikasi PHP)
     session.ts             session terenkripsi di cookie (jose)
     dal.ts                 cek login, menu per peran, izin halaman

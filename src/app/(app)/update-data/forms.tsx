@@ -17,7 +17,7 @@ import {
 
 const TAB_SARAN = ["Sebulan", ...Array.from({ length: 31 }, (_, i) => String(i + 1))];
 
-function ErrorText({ children }: { children: React.ReactNode }) {
+export function ErrorText({ children }: { children: React.ReactNode }) {
   return (
     <p role="alert" className="flex items-start gap-1.5 text-sm text-destructive">
       <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> <span>{children}</span>
@@ -25,7 +25,7 @@ function ErrorText({ children }: { children: React.ReactNode }) {
   );
 }
 
-function OkText({ children }: { children: React.ReactNode }) {
+export function OkText({ children }: { children: React.ReactNode }) {
   return (
     <p role="status" className="flex items-start gap-1.5 text-sm text-[#0a6b19] dark:text-[#5fd973]">
       <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden /> <span>{children}</span>

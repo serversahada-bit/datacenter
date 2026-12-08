@@ -4,14 +4,16 @@ import { Separator } from "@/components/ui/separator";
 import { AppSidebar, AppSidebarSkeleton } from "@/components/app/app-sidebar";
 import { getMenu, verifySession } from "@/lib/dal";
 import { roleLabel } from "@/lib/menu";
+import { getMenuSyncGagal } from "@/lib/sheet-sync/sync";
 
 // Sidebar butuh data login → dimuat di dalam <Suspense>, kerangka halaman tampil lebih dulu.
 async function SidebarLoader() {
   const session = await verifySession();
-  const menu = await getMenu();
+  const [menu, syncGagal] = await Promise.all([getMenu(), getMenuSyncGagal()]);
   return (
     <AppSidebar
       menu={menu}
+      alerts={syncGagal}
       user={{ nama: session.nama, role: roleLabel(session.level, session.jabatan) }}
     />
   );

@@ -8,7 +8,8 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const hasSession = request.cookies.has(SESSION_COOKIE);
 
-  if (pathname === "/login") return NextResponse.next();
+  // /api/sheet-sync dilindungi kunci rahasianya sendiri (dipanggil pemicu tarik otomatis, tanpa login).
+  if (pathname === "/login" || pathname === "/api/sheet-sync") return NextResponse.next();
   if (!hasSession) return NextResponse.redirect(new URL("/login", request.url));
   return NextResponse.next();
 }

@@ -1,7 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { findMenu, verifySession } from "@/lib/dal";
+import { canManageUsers, findMenu, verifySession } from "@/lib/dal";
+import {
+  DEF_SYNC,
+  isJenisSync,
+  simpanPengaturan,
+  SyncError,
+  tarikSekarang,
+  type HasilTarik,
+} from "@/lib/sheet-sync/sync";
+import { parseJam } from "@/lib/sheet-sync/jadwal";
 import { parseSheetId, readSheet, SheetError } from "@/lib/google-sheets";
 import { imporSheetTransaksi, type RingkasanImpor } from "@/lib/import/transaksi-sheet";
 import { imporSheetTracking, TRACKING_RANGE, type RingkasanTracking } from "@/lib/import/tracking-sheet";
@@ -21,7 +30,7 @@ export type SheetState<T> = { link: string; tab: string; error?: string; hasil?:
 export type ExcelState = { error?: string; hasil?: RingkasanExcel; waktu?: number } | undefined;
 
 function pesanError(e: unknown) {
-  if (e instanceof SheetError || e instanceof FormatError) return e.message;
+  if (e instanceof SheetError || e instanceof FormatError || e instanceof SyncError) return e.message;
   console.error("[impor]", e);
   return "Terjadi kesalahan saat memproses data. Tidak ada data yang disimpan.";
 }
@@ -71,6 +80,58 @@ export async function sheetTrackingAction(
   formData: FormData,
 ): Promise<SheetState<RingkasanTracking>> {
   return prosesSheet(MENU_TRACKING, formData, TRACKING_RANGE, imporSheetTracking);
+}
+
+// ---------- Tarik otomatis (khusus Super Admin) ----------
+
+export type PengaturanSyncState = { error?: string; ok?: boolean; waktu?: number } | undefined;
+export type TarikState = { error?: string; hasil?: HasilTarik; waktu?: number } | undefined;
+
+/** Jenis dari form + cek hak: punya menu-nya dan Super Admin. */
+async function cekAksesSync(formData: FormData) {
+  const jenis = String(formData.get("jenis") ?? "");
+  if (!isJenisSync(jenis)) return { error: "Jenis tidak dikenal." } as const;
+  const [menu, superAdmin] = await Promise.all([findMenu(DEF_SYNC[jenis].menu), canManageUsers()]);
+  if (!menu || !superAdmin) return { error: "Hanya Super Admin yang bisa mengatur tarik otomatis." } as const;
+  return { jenis } as const;
+}
+
+export async function simpanPengaturanSyncAction(
+  _prev: PengaturanSyncState,
+  formData: FormData,
+): Promise<PengaturanSyncState> {
+  const session = await verifySession();
+  const akses = await cekAksesSync(formData);
+  if ("error" in akses) return { error: akses.error };
+  try {
+    await simpanPengaturan(
+      akses.jenis,
+      {
+        link: String(formData.get("link") ?? "").slice(0, 500),
+        tab: String(formData.get("tab") ?? "").slice(0, 100),
+        jam: parseJam(String(formData.get("jam") ?? "")),
+        aktif: formData.get("aktif") === "1",
+      },
+      session.nama || session.user,
+    );
+    revalidatePath("/", "layout");
+    return { ok: true, waktu: Date.now() };
+  } catch (e) {
+    return { error: pesanError(e) };
+  }
+}
+
+export async function tarikSekarangAction(_prev: TarikState, formData: FormData): Promise<TarikState> {
+  const session = await verifySession();
+  const akses = await cekAksesSync(formData);
+  if ("error" in akses) return { error: akses.error };
+  try {
+    const hasil = await tarikSekarang(akses.jenis, session.nama || session.user);
+    revalidatePath("/", "layout"); // status baru juga memengaruhi tanda merah di sidebar
+    return { hasil, waktu: Date.now() };
+  } catch (e) {
+    return { error: pesanError(e) };
+  }
 }
 
 /** Upload Excel pembayaran dari ekspedisi → excel_ninja_express (status lunas transaksi). */
