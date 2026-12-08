@@ -22,8 +22,16 @@ function serverPublicKey(): string | undefined {
   return `-----BEGIN PUBLIC KEY-----\n${lines.join("\n")}\n-----END PUBLIC KEY-----\n`;
 }
 
+/**
+ * sql_mode untuk setiap koneksi. MySQL 8+/9 bawaannya strict: satu nilai yang tidak muat di kolom lama
+ * (mis. huruf bergaya/emoji 𝕞 di kolom latin1, atau teks kepanjangan) menggagalkan SELURUH impor.
+ * Data & aplikasi PHP lama dibuat dengan mode longgar (nilai seperti itu jadi "?" / dipotong), jadi
+ * bawaannya disamakan dengan MariaDB XAMPP yang dipakai menguji. DB_SQL_MODE=server = pakai bawaan server.
+ */
+const SQL_MODE = process.env.DB_SQL_MODE?.trim() || "NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION";
+
 function createPool(): Pool {
-  return mysql.createPool({
+  const pool = mysql.createPool({
     serverPublicKey: serverPublicKey(),
     host: process.env.DB_HOST ?? "127.0.0.1",
     port: Number(process.env.DB_PORT ?? 3306),
@@ -37,6 +45,15 @@ function createPool(): Pool {
     charset: "utf8mb4",
     decimalNumbers: true,
   });
+  if (SQL_MODE.toLowerCase() !== "server") {
+    // Perintah per koneksi dijalankan berurutan, jadi SET ini selesai sebelum query pertama koneksi itu.
+    pool.pool.on("connection", (conn) => {
+      conn.query("SET SESSION sql_mode = ?", [SQL_MODE], (err) => {
+        if (err) console.error("[db] gagal mengatur sql_mode:", err.message);
+      });
+    });
+  }
+  return pool;
 }
 
 export const db: Pool = globalForDb.__dbPool ?? createPool();

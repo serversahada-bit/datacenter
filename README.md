@@ -40,6 +40,7 @@ Opsional:
 | Variabel | Isi |
 |---|---|
 | `DB_SERVER_PUBLIC_KEY` | Isi `/var/lib/mysql/public_key.pem` dari container MySQL 8+/9 (boleh satu baris). Wajib di server Coolify: tanpa ini, setelah database restart login gagal dengan `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. Kosongkan untuk MariaDB lokal |
+| `DB_SQL_MODE` | sql_mode tiap koneksi. Bawaan `NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION` (tidak strict, sama dengan MariaDB XAMPP), karena MySQL 8+/9 yang strict menolak seluruh impor bila ada satu nilai tak muat di kolom lama (mis. huruf bergaya/emoji di kolom latin1 — jadi `?` seperti dulu). Isi `server` untuk memakai bawaan server |
 | `SHEET_SYNC_SCHEDULER` | `on` / `off` — pemicu Tarik otomatis. Bawaan: nyala di mode produksi (`npm start`), mati di `npm run dev` |
 | `SHEET_SYNC_URL` | Alamat server ini untuk dipanggil pemicu (bawaan `http://127.0.0.1:$PORT`). Isi hanya bila pemicu mencatat "server tidak bisa dihubungi" |
 
